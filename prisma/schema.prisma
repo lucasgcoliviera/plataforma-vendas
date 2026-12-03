@@ -197,7 +197,10 @@ model Order {
   platformFeeCents   Int           @default(0)
   affiliateCents     Int           @default(0)
   producerCents      Int           @default(0)
+  publicToken        String        @unique @default(cuid()) // acesso à página do pedido sem login
   asaasPaymentId     String?       @unique
+  invoiceUrl         String?
+  bankSlipUrl        String?
   asaasCustomerId    String?
   paidAt             DateTime?
   createdAt          DateTime      @default(now())

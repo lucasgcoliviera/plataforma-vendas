@@ -55,3 +55,56 @@ export type Subaccount = { id: string; walletId: string; apiKey: string };
 export function createSubaccount(input: CreateSubaccountInput) {
   return asaas<Subaccount>("/accounts", { method: "POST", body: JSON.stringify(input) });
 }
+
+export type AsaasCustomer = { id: string };
+
+export function createCustomer(input: { name: string; email: string; cpfCnpj: string; mobilePhone?: string }) {
+  return asaas<AsaasCustomer>("/customers", {
+    method: "POST",
+    body: JSON.stringify({ ...input, notificationDisabled: true }),
+  });
+}
+
+export type SplitRule = { walletId: string; percentualValue: number };
+
+export type CreatePaymentInput = {
+  customer: string;
+  billingType: "PIX" | "BOLETO" | "CREDIT_CARD";
+  value?: number;
+  totalValue?: number;
+  installmentCount?: number;
+  dueDate: string;
+  description: string;
+  externalReference: string;
+  split: SplitRule[];
+  creditCard?: { holderName: string; number: string; expiryMonth: string; expiryYear: string; ccv: string };
+  creditCardHolderInfo?: {
+    name: string;
+    email: string;
+    cpfCnpj: string;
+    postalCode: string;
+    addressNumber: string;
+    phone: string;
+  };
+  remoteIp?: string;
+};
+
+export type AsaasPayment = {
+  id: string;
+  status: string;
+  invoiceUrl?: string;
+  bankSlipUrl?: string;
+  installment?: string;
+};
+
+export function createPayment(input: CreatePaymentInput) {
+  return asaas<AsaasPayment>("/payments", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function getPixQrCode(paymentId: string) {
+  return asaas<{ encodedImage: string; payload: string; expirationDate: string }>(`/payments/${paymentId}/pixQrCode`);
+}
+
+export function refundPayment(paymentId: string) {
+  return asaas<AsaasPayment>(`/payments/${paymentId}/refund`, { method: "POST", body: "{}" });
+}
