@@ -18,6 +18,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
             <Link href="/" className="text-lg font-bold text-emerald-700">Plataforma de Vendas</Link>
             <div className="flex items-center gap-4 text-sm">
+              <Link href="/vitrine" className="hidden sm:inline">Seja afiliado</Link>
               {user ? (
                 <>
                   {user.role === "ADMIN" && <Link href="/admin">Admin</Link>}

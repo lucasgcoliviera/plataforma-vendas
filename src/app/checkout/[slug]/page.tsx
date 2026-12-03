@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { currentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -15,6 +16,7 @@ export default async function Page({
   const product = await db.product.findFirst({ where: { slug, status: "PUBLISHED" }, include: { producer: true } });
   if (!product) notFound();
   const user = await currentUser();
+  const refCode = ref ?? (await cookies()).get(`ref_${slug}`)?.value;
 
   return (
     <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1fr_320px]">
@@ -22,7 +24,7 @@ export default async function Page({
         <h1 className="mb-6 text-2xl font-bold">Finalizar compra</h1>
         <CheckoutForm
           slug={product.slug}
-          refCode={ref}
+          refCode={refCode}
           physical={product.type === "PHYSICAL"}
           priceCents={product.priceCents}
           maxInstallments={product.maxInstallments}

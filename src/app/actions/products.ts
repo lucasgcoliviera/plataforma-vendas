@@ -33,6 +33,8 @@ const productSchema = z
     lengthCm: optInt,
   })
   .superRefine((d, ctx) => {
+    if (d.affiliateEnabled && d.affiliateCommission <= 0)
+      ctx.addIssue({ path: ["affiliateCommission"], code: "custom", message: "Defina a comissão do afiliado" });
     if (d.type !== "PHYSICAL") return;
     for (const f of ["stock", "weightGrams", "heightCm", "widthCm", "lengthCm"] as const)
       if (d[f] === undefined) ctx.addIssue({ path: [f], code: "custom", message: "Obrigatório para produto físico" });

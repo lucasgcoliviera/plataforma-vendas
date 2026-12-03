@@ -84,7 +84,7 @@ export function ProductForm({ action, product }: { action: Action; product?: Pro
             min={0}
             max={80}
             step="0.5"
-            defaultValue={v?.affiliateCommission ?? (product ? product.affiliateCommissionBp / 100 : 30)}
+            defaultValue={Number(v?.affiliateCommission) || (product?.affiliateCommissionBp ? product.affiliateCommissionBp / 100 : 30)}
             errors={fe?.affiliateCommission}
           />
         ) : (

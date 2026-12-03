@@ -46,6 +46,9 @@ export default async function Page() {
         <Link href="/painel/vendas" className="rounded-lg border bg-white px-4 py-2 font-semibold">
           Ver vendas
         </Link>
+        <Link href="/painel/afiliados" className="rounded-lg border bg-white px-4 py-2 font-semibold">
+          Minhas afiliações
+        </Link>
       </div>
     </div>
   );

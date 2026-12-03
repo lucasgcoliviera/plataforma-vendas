@@ -8,6 +8,7 @@ import { createSession, deleteSession } from "@/lib/session";
 import { isValidCnpj, isValidCpf, onlyDigits, slugify } from "@/lib/format";
 import { provisionProducerAccount } from "@/lib/producers";
 import { keep } from "@/lib/form-values";
+import { requireUser } from "@/lib/auth";
 
 export type FormState =
   | { error?: string; fieldErrors?: Record<string, string[] | undefined>; values?: Record<string, string> }
@@ -38,7 +39,7 @@ export async function registerBuyer(_: FormState, formData: FormData): Promise<F
   redirect("/minha-conta");
 }
 
-const producerSchema = baseSchema.extend({
+const receivingFields = z.object({
   displayName: z.string().trim().min(2, "Informe o nome que aparecerá para os compradores"),
   cpfCnpj: z
     .string()
@@ -52,12 +53,61 @@ const producerSchema = baseSchema.extend({
   address: z.string().trim().min(3, "Informe o endereço"),
   addressNumber: z.string().trim().min(1, "Informe o número"),
   province: z.string().trim().min(2, "Informe o bairro"),
-}).superRefine((d, ctx) => {
+});
+
+type Receiving = z.infer<typeof receivingFields>;
+
+function docRules(d: Receiving, ctx: z.RefinementCtx) {
   if (d.cpfCnpj.length === 11 && !d.birthDate)
     ctx.addIssue({ path: ["birthDate"], code: "custom", message: "Data de nascimento obrigatória para CPF" });
   if (d.cpfCnpj.length === 14 && !d.companyType)
     ctx.addIssue({ path: ["companyType"], code: "custom", message: "Tipo de empresa obrigatório para CNPJ" });
-});
+}
+
+const producerSchema = baseSchema.merge(receivingFields).superRefine(docRules);
+const activateSchema = receivingFields.superRefine(docRules);
+
+async function producerSlug(displayName: string) {
+  const slug = slugify(displayName) || "produtor";
+  return (await db.producerProfile.findUnique({ where: { slug } })) ? `${slug}-${Date.now().toString(36)}` : slug;
+}
+
+function profileData(d: Receiving) {
+  return {
+    displayName: d.displayName,
+    birthDate: d.birthDate ? new Date(d.birthDate) : null,
+    companyType: d.companyType || null,
+    incomeValue: d.incomeValue,
+    postalCode: d.postalCode,
+    address: d.address,
+    addressNumber: d.addressNumber,
+    province: d.province,
+  };
+}
+
+// Comprador já logado ativa a conta de recebimento (para vender ou ser afiliado)
+export async function activateReceiving(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireUser();
+  if (user.producer) redirect("/painel");
+  const parsed = activateSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors, values: keep(formData) };
+  const d = parsed.data;
+
+  const updated = await db.user.update({
+    where: { id: user.id },
+    data: {
+      role: user.role === "ADMIN" ? "ADMIN" : "PRODUCER",
+      cpfCnpj: d.cpfCnpj,
+      phone: d.phone,
+      producer: { create: { ...profileData(d), slug: await producerSlug(d.displayName) } },
+    },
+    include: { producer: true },
+  });
+  await provisionProducerAccount(updated.producer!.id);
+  await createSession({ userId: updated.id, role: updated.role });
+  const next = String(formData.get("next") || "");
+  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/painel");
+}
 
 export async function registerProducer(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = producerSchema.safeParse(Object.fromEntries(formData));
@@ -65,9 +115,6 @@ export async function registerProducer(_: FormState, formData: FormData): Promis
   const d = parsed.data;
 
   if (await db.user.findUnique({ where: { email: d.email } })) return { error: "Este e-mail já está cadastrado", values: keep(formData) };
-
-  let slug = slugify(d.displayName) || "produtor";
-  if (await db.producerProfile.findUnique({ where: { slug } })) slug = `${slug}-${Date.now().toString(36)}`;
 
   const user = await db.user.create({
     data: {
@@ -77,19 +124,7 @@ export async function registerProducer(_: FormState, formData: FormData): Promis
       role: "PRODUCER",
       cpfCnpj: d.cpfCnpj,
       phone: d.phone,
-      producer: {
-        create: {
-          displayName: d.displayName,
-          slug,
-          birthDate: d.birthDate ? new Date(d.birthDate) : null,
-          companyType: d.companyType || null,
-          incomeValue: d.incomeValue,
-          postalCode: d.postalCode,
-          address: d.address,
-          addressNumber: d.addressNumber,
-          province: d.province,
-        },
-      },
+      producer: { create: { ...profileData(d), slug: await producerSlug(d.displayName) } },
     },
     include: { producer: true },
   });

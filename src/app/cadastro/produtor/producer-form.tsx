@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { registerProducer } from "../../actions/auth";
+import { activateReceiving, registerProducer } from "../../actions/auth";
 import { Field, FormError, SelectField, Submit } from "@/components/form";
 
-export function ProducerForm() {
-  const [state, action] = useActionState(registerProducer, undefined);
+export function ProducerForm({ mode = "register", next }: { mode?: "register" | "activate"; next?: string }) {
+  const [state, action] = useActionState(mode === "register" ? registerProducer : activateReceiving, undefined);
   const [doc, setDoc] = useState("");
   const fe = state?.fieldErrors;
   const v = state?.values;
@@ -14,11 +14,16 @@ export function ProducerForm() {
   return (
     <form action={action} className="space-y-6">
       <FormError error={state?.error} />
+      {next && <input type="hidden" name="next" value={next} />}
       <fieldset className="grid gap-4 sm:grid-cols-2">
-        <legend className="mb-2 font-semibold">Acesso</legend>
-        <Field label="Nome completo (titular)" name="name" defaultValue={v?.name} required errors={fe?.name} />
-        <Field label="E-mail" name="email" defaultValue={v?.email} type="email" required errors={fe?.email} />
-        <Field label="Senha" name="password" type="password" minLength={8} required errors={fe?.password} />
+        <legend className="mb-2 font-semibold">{mode === "register" ? "Acesso" : "Identificação"}</legend>
+        {mode === "register" && (
+          <>
+            <Field label="Nome completo (titular)" name="name" defaultValue={v?.name} required errors={fe?.name} />
+            <Field label="E-mail" name="email" defaultValue={v?.email} type="email" required errors={fe?.email} />
+            <Field label="Senha" name="password" type="password" minLength={8} required errors={fe?.password} />
+          </>
+        )}
         <Field label="Nome público (marca)" name="displayName" defaultValue={v?.displayName} required errors={fe?.displayName} />
       </fieldset>
 
@@ -51,7 +56,7 @@ export function ProducerForm() {
       <p className="text-sm text-gray-500">
         Ao se cadastrar, criamos sua conta de recebimento no Asaas. O valor das suas vendas cai direto nela.
       </p>
-      <Submit>Criar conta de produtor</Submit>
+      <Submit>{mode === "register" ? "Criar conta de produtor" : "Ativar conta de recebimento"}</Submit>
     </form>
   );
 }
