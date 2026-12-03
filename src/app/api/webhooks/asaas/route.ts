@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { markOrderCanceled, markOrderPaid, markOrderReversed } from "@/lib/orders";
+import { orderForSubscriptionPayment, setSubscriptionOverdue, setSubscriptionPaid } from "@/lib/subscriptions";
 
 // Configure no Asaas: URL https://SEU_DOMINIO/api/webhooks/asaas e o mesmo token de ASAAS_WEBHOOK_TOKEN.
 function validToken(received: string | null) {
@@ -16,7 +17,7 @@ function validToken(received: string | null) {
 type AsaasWebhook = {
   id: string;
   event: string;
-  payment?: { id: string; externalReference?: string; status: string };
+  payment?: { id: string; externalReference?: string; status: string; subscription?: string; dueDate?: string };
 };
 
 export async function POST(req: NextRequest) {
@@ -36,15 +37,18 @@ export async function POST(req: NextRequest) {
 
   const p = body.payment;
   if (!p) return NextResponse.json({ ok: true });
-  const order = await db.order.findFirst({
-    where: { OR: [{ asaasPaymentId: p.id }, ...(p.externalReference ? [{ id: p.externalReference }] : [])] },
+  let order = await db.order.findFirst({
+    where: { OR: [{ asaasPaymentId: p.id }, ...(p.externalReference && !p.subscription ? [{ id: p.externalReference }] : [])] },
   });
+  // Nova cobrança de uma assinatura (2º ciclo em diante)
+  if (!order && p.subscription) order = await orderForSubscriptionPayment(p.subscription, p.id, p.dueDate);
   if (!order) return NextResponse.json({ ok: true, ignored: true });
 
   switch (body.event) {
     case "PAYMENT_CONFIRMED":
     case "PAYMENT_RECEIVED":
       await markOrderPaid(order.id);
+      if (order.subscriptionId) await setSubscriptionPaid(order.subscriptionId);
       break;
     case "PAYMENT_REFUNDED":
       await markOrderReversed(order.id, "REFUNDED");
@@ -53,6 +57,9 @@ export async function POST(req: NextRequest) {
       await markOrderReversed(order.id, "CHARGEBACK");
       break;
     case "PAYMENT_OVERDUE":
+      if (order.subscriptionId) await setSubscriptionOverdue(order.subscriptionId);
+      else await markOrderCanceled(order.id);
+      break;
     case "PAYMENT_DELETED":
       await markOrderCanceled(order.id);
       break;

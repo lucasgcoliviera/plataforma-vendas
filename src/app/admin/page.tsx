@@ -25,7 +25,7 @@ export default async function Page() {
       <h1 className="text-2xl font-bold">Administração</h1>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map(([label, value, sub]) => (
-          <div key={label} className="rounded-xl border bg-white p-4">
+          <div key={label} className="rounded-xl border bg-card p-4">
             <p className="text-sm text-gray-500">{label}</p>
             <p className="mt-1 text-2xl font-bold">{value}</p>
             {sub && <p className="text-xs text-gray-500">{sub}</p>}
@@ -33,7 +33,7 @@ export default async function Page() {
         ))}
       </div>
       <h2 className="text-xl font-bold">Últimos pedidos</h2>
-      <div className="divide-y rounded-xl border bg-white text-sm">
+      <div className="divide-y rounded-xl border bg-card text-sm">
         {recent.map((o) => (
           <div key={o.id} className="flex justify-between px-4 py-2">
             <span>{o.createdAt.toLocaleString("pt-BR")} · {o.product.title} · {o.buyer.email}</span>
@@ -43,7 +43,7 @@ export default async function Page() {
         {recent.length === 0 && <p className="px-4 py-4 text-gray-500">Nenhum pedido.</p>}
       </div>
       <h2 className="text-xl font-bold">Produtores</h2>
-      <div className="overflow-x-auto rounded-xl border bg-white">
+      <div className="overflow-x-auto rounded-xl border bg-card">
         <table className="w-full text-left text-sm">
           <thead className="bg-gray-50 text-gray-500">
             <tr>
@@ -65,9 +65,9 @@ export default async function Page() {
                 <td className="px-4 py-3">{p.status}</td>
                 <td className="px-4 py-3">
                   {p.asaasWalletId ? (
-                    <span className="text-emerald-700">Subconta criada</span>
+                    <span className="text-blue-400">Subconta criada</span>
                   ) : (
-                    <span className="text-red-600">{p.asaasError ?? "Não criada"}</span>
+                    <span className="text-red-400">{p.asaasError ?? "Não criada"}</span>
                   )}
                 </td>
                 <td className="space-x-2 whitespace-nowrap px-4 py-3">
@@ -78,7 +78,7 @@ export default async function Page() {
                   )}
                   {p.status !== "REJECTED" && (
                     <form action={setProducerStatus.bind(null, p.id, "REJECTED")} className="inline">
-                      <button className="rounded border px-2 py-1 text-red-600">Recusar</button>
+                      <button className="rounded border px-2 py-1 text-red-400">Recusar</button>
                     </form>
                   )}
                   {p.status === "REJECTED" && p.asaasWalletId && (

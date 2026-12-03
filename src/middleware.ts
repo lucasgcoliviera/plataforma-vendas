@@ -18,6 +18,10 @@ export async function middleware(req: NextRequest) {
       const slug = req.nextUrl.pathname.slice(3);
       res.cookies.set(`ref_${slug}`, ref, { maxAge: REF_MAX_AGE, httpOnly: true, sameSite: "lax", path: "/" });
     }
+    for (const k of ["utm_source", "utm_campaign"]) {
+      const v = req.nextUrl.searchParams.get(k);
+      if (v) res.cookies.set(k, v.slice(0, 60), { maxAge: REF_MAX_AGE, httpOnly: true, sameSite: "lax", path: "/" });
+    }
     return res;
   }
 

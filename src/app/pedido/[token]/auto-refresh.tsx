@@ -17,7 +17,7 @@ export function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={() => navigator.clipboard.writeText(text)}
-      className="w-full rounded-lg bg-emerald-600 py-2.5 font-semibold text-white"
+      className="w-full rounded-lg bg-blue-600 py-2.5 font-semibold text-white"
     >
       Copiar código Pix
     </button>

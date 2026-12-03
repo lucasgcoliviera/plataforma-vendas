@@ -8,8 +8,8 @@ import { db } from "@/lib/db";
 
 export async function becomeAffiliate(productId: string) {
   const user = await currentUser();
-  if (!user) redirect("/entrar?next=/vitrine");
-  if (!user.producer) redirect("/ativar-conta?next=/vitrine");
+  if (!user) redirect("/entrar?next=/painel/vitrine");
+  if (!user.producer) redirect("/ativar-conta?next=/painel/vitrine");
 
   const product = await db.product.findFirst({
     where: { id: productId, status: "PUBLISHED", affiliateEnabled: true },
@@ -23,5 +23,5 @@ export async function becomeAffiliate(productId: string) {
     update: {},
   });
   revalidatePath("/vitrine");
-  redirect("/painel/afiliados");
+  redirect("/painel/afiliados/minhas");
 }

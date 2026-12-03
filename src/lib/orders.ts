@@ -5,7 +5,10 @@ import { appUrl, esc, sendEmail } from "./email";
 // Marca o pedido como pago e libera o acesso. Idempotente: só age se ainda estiver PENDING.
 export async function markOrderPaid(orderId: string) {
   const changed = await applyPaid(orderId);
-  if (changed) await notifyPaid(orderId).catch((e) => console.error("Falha no e-mail de compra", e));
+  if (changed) {
+    await notifyPaid(orderId).catch((e) => console.error("Falha no e-mail de compra", e));
+    await afterPaidHooks(orderId).catch((e) => console.error("Falha pós-pagamento", e));
+  }
   return changed;
 }
 
@@ -46,12 +49,14 @@ async function applyPaid(orderId: string) {
 
 // Reembolso ou chargeback: remove o acesso e devolve ao estoque se ainda não foi enviado.
 export async function markOrderReversed(orderId: string, status: "REFUNDED" | "CHARGEBACK") {
-  return db.$transaction(async (tx) => {
+  let reversedHook: { producerId: string; event: string } | null = null;
+  const result = await db.$transaction(async (tx) => {
     const order = await tx.order.findUnique({ where: { id: orderId }, include: { product: true, shipment: true } });
     if (!order || order.status === status) return false;
     const wasPaid = order.status === "PAID";
     await tx.order.update({ where: { id: orderId }, data: { status } });
     if (!wasPaid) return true;
+    reversedHook = { producerId: order.product.producerId, event: status === "REFUNDED" ? "purchase.refunded" : "purchase.chargeback" };
 
     if (order.product.type === "PHYSICAL") {
       if (order.shipment?.status === "WAITING")
@@ -64,8 +69,26 @@ export async function markOrderReversed(orderId: string, status: "REFUNDED" | "C
     }
     return true;
   });
+  if (reversedHook) {
+    const h = reversedHook as { producerId: string; event: string };
+    const { dispatchEvent } = await import("./producer-webhooks");
+    await dispatchEvent(h.producerId, h.event, orderId).catch(() => {});
+  }
+  return result;
 }
 
 export async function markOrderCanceled(orderId: string) {
   await db.order.updateMany({ where: { id: orderId, status: "PENDING" }, data: { status: "CANCELED" } });
 }
+
+// Nota fiscal automática e webhooks do produtor
+async function afterPaidHooks(orderId: string) {
+  const o = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { product: { include: { producer: true } } } });
+  const { issueInvoice } = await import("./invoices");
+  const { dispatchEvent } = await import("./producer-webhooks");
+  if (o.product.producer.nfAutoIssue) await issueInvoice(orderId);
+  await dispatchEvent(o.product.producerId, "purchase.approved", orderId);
+}
+
+// Acesso vigente: sem revogação, ou com revogação agendada para o fim do período pago (assinatura cancelada)
+export const activeAccess = () => ({ OR: [{ revokedAt: null }, { revokedAt: { gt: new Date() } }] });

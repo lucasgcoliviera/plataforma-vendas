@@ -14,9 +14,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="pt-BR">
       <body className="min-h-screen bg-gray-50 text-gray-900 antialiased">
-        <header className="border-b bg-white">
+        <header className="border-b bg-card">
           <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-            <Link href="/" className="text-lg font-bold text-emerald-700">Plataforma de Vendas</Link>
+            <Link href="/" className="text-lg font-bold text-blue-400">Plataforma de Vendas</Link>
             <div className="flex items-center gap-4 text-sm">
               <Link href="/vitrine" className="hidden sm:inline">Seja afiliado</Link>
               {user ? (
@@ -31,7 +31,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               ) : (
                 <>
                   <Link href="/entrar">Entrar</Link>
-                  <Link href="/cadastro/produtor" className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white">
+                  <Link href="/cadastro/produtor" className="rounded-lg bg-blue-600 px-3 py-1.5 font-medium text-white">
                     Quero vender
                   </Link>
                 </>

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { activeAccess } from "@/lib/orders";
 import { deleteObject, putObject } from "@/lib/storage";
 
 async function ownProduct(productId: string) {
@@ -88,7 +89,7 @@ export async function toggleLessonDone(lessonId: string) {
   const lesson = await db.lesson.findUnique({ where: { id: lessonId }, include: { module: true } });
   if (!lesson) return;
   const enrolled = await db.enrollment.findFirst({
-    where: { userId: user.id, productId: lesson.module.productId, revokedAt: null },
+    where: { userId: user.id, productId: lesson.module.productId, ...activeAccess() },
   });
   if (!enrolled) return;
   const key = { userId_lessonId: { userId: user.id, lessonId } };

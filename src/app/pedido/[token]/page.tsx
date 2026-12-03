@@ -4,12 +4,13 @@ import { db } from "@/lib/db";
 import { asaasConfigured, getPixQrCode } from "@/lib/asaas";
 import { brl } from "@/lib/format";
 import { AutoRefresh, CopyButton } from "./auto-refresh";
+import { Pixels } from "@/components/pixels";
 
 export const metadata = { title: "Seu pedido", robots: { index: false } };
 
 export default async function Page({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const order = await db.order.findUnique({ where: { publicToken: token }, include: { product: true } });
+  const order = await db.order.findUnique({ where: { publicToken: token }, include: { product: { include: { producer: true } } } });
   if (!order) notFound();
 
   const pending = order.status === "PENDING";
@@ -19,8 +20,9 @@ export default async function Page({ params }: { params: Promise<{ token: string
       : null;
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 rounded-xl border bg-white p-6 text-center">
+    <div className="mx-auto max-w-lg space-y-6 rounded-xl border bg-card p-6 text-center">
       {pending && <AutoRefresh />}
+      {order.status === "PAID" && <Pixels ids={order.product.producer} event={{ name: "Purchase", value: order.amountCents / 100, id: order.id }} />}
       <h1 className="text-2xl font-bold">
         {order.status === "PAID" ? "Pagamento aprovado!" : pending ? "Aguardando pagamento" : "Pedido não concluído"}
       </h1>
@@ -38,7 +40,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
       )}
 
       {pending && order.paymentMethod === "BOLETO" && order.bankSlipUrl && (
-        <a href={order.bankSlipUrl} target="_blank" className="block rounded-lg bg-emerald-600 py-2.5 font-semibold text-white">
+        <a href={order.bankSlipUrl} target="_blank" className="block rounded-lg bg-blue-600 py-2.5 font-semibold text-white">
           Abrir boleto
         </a>
       )}
@@ -52,7 +54,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
               ? "Seu pedido será enviado em breve. Você receberá o código de rastreio."
               : "Seu acesso já está liberado em Minhas compras."}
           </p>
-          <Link href="/minha-conta" className="block rounded-lg bg-emerald-600 py-2.5 font-semibold text-white">
+          <Link href="/minha-conta" className="block rounded-lg bg-blue-600 py-2.5 font-semibold text-white">
             Ir para Minhas compras
           </Link>
         </div>

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { activeAccess } from "@/lib/orders";
 import { getSession } from "@/lib/session";
 import { getDownload } from "@/lib/storage";
 
@@ -13,7 +14,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ fil
 
   const isOwner = file.product.producer.userId === session.userId;
   const enrolled = await db.enrollment.findFirst({
-    where: { userId: session.userId, productId: file.productId, revokedAt: null },
+    where: { userId: session.userId, productId: file.productId, ...activeAccess() },
   });
   if (!enrolled && !isOwner && session.role !== "ADMIN") return NextResponse.json({ error: "forbidden" }, { status: 403 });
 

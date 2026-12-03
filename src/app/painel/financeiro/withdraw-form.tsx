@@ -8,10 +8,10 @@ export function WithdrawForm() {
   const [state, action] = useActionState(withdraw, undefined);
   const fe = state?.fieldErrors;
   return (
-    <form action={action} className="grid gap-4 sm:grid-cols-3">
-      <div className="sm:col-span-3">
+    <form action={action} className="grid gap-4">
+      <div>
         <FormError error={state?.error} />
-        {state?.values?.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Saque solicitado.</p>}
+        {state?.values?.ok && <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-sm text-blue-400">Saque solicitado.</p>}
       </div>
       <Field label="Valor (R$)" name="value" inputMode="decimal" required errors={fe?.value} />
       <SelectField label="Tipo de chave" name="pixKeyType" defaultValue="CPF">
@@ -22,7 +22,7 @@ export function WithdrawForm() {
         <option value="EVP">Aleatória</option>
       </SelectField>
       <Field label="Chave Pix" name="pixKey" required errors={fe?.pixKey} />
-      <div className="sm:col-span-3 sm:max-w-xs">
+      <div>
         <Submit>Sacar via Pix</Submit>
       </div>
     </form>

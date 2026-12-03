@@ -69,6 +69,7 @@ model User {
   orders       Order[]          @relation("BuyerOrders")
   enrollments  Enrollment[]
   affiliations Affiliation[]
+  subscriptions Subscription[]
   progress     LessonProgress[]
   resetTokens  PasswordResetToken[]
   withdrawals  Withdrawal[]
@@ -93,10 +94,24 @@ model ProducerProfile {
   asaasWalletId  String?        @unique
   asaasApiKeyEnc String?
   asaasError     String?
+  // Nota fiscal (NFS-e emitida pela subconta Asaas)
+  nfServiceCode   String?
+  nfServiceName   String?
+  nfIssBp         Int?           // alíquota ISS em basis points (500 = 5%)
+  nfAutoIssue     Boolean        @default(false)
+  nfDescription   String?
+  // Integrações
+  fbPixelId       String?
+  gaMeasurementId String?
+  tiktokPixelId   String?
+  webhookUrl      String?
+  webhookSecret   String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
   products       Product[]
+  invoices       Invoice[]
+  deliveries     WebhookDelivery[]
 }
 
 model Product {
@@ -111,6 +126,7 @@ model Product {
   coverUrl              String?
   priceCents            Int
   maxInstallments       Int           @default(12)
+  recurrence            String?       // assinatura: MONTHLY, QUARTERLY, SEMIANNUALLY, YEARLY (null = venda única)
   affiliateEnabled      Boolean       @default(false)
   affiliateCommissionBp Int           @default(0) // basis points: 3000 = 30%
   // Físico
@@ -124,9 +140,11 @@ model Product {
 
   modules      CourseModule[]
   ebookFiles   EbookFile[]
-  orders       Order[]
-  enrollments  Enrollment[]
-  affiliations Affiliation[]
+  orders        Order[]
+  enrollments   Enrollment[]
+  affiliations  Affiliation[]
+  subscriptions Subscription[]
+  stats         ProductStat[]
 }
 
 model CourseModule {
@@ -178,7 +196,8 @@ model Affiliation {
   code      String   @unique
   approved  Boolean  @default(true)
   createdAt DateTime @default(now())
-  orders    Order[]
+  orders        Order[]
+  subscriptions Subscription[]
 
   @@unique([userId, productId])
 }
@@ -203,6 +222,11 @@ model Order {
   asaasPaymentId     String?       @unique
   asaasInstallmentId String?
   refundRequestedAt  DateTime?
+  subscriptionId     String?
+  subscription       Subscription? @relation(fields: [subscriptionId], references: [id])
+  utmSource          String?
+  utmCampaign        String?
+  invoice            Invoice?
   invoiceUrl         String?
   bankSlipUrl        String?
   asaasCustomerId    String?
@@ -272,4 +296,70 @@ model Withdrawal {
   status          String   // status retornado pelo Asaas (PENDING, DONE, FAILED...)
   error           String?
   createdAt       DateTime @default(now())
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  OVERDUE
+  CANCELED
+}
+
+model Subscription {
+  id                  String             @id @default(cuid())
+  buyerId             String
+  buyer               User               @relation(fields: [buyerId], references: [id])
+  productId           String
+  product             Product            @relation(fields: [productId], references: [id])
+  affiliationId       String?
+  affiliation         Affiliation?       @relation(fields: [affiliationId], references: [id])
+  status              SubscriptionStatus @default(ACTIVE)
+  cycle               String
+  paymentMethod       PaymentMethod
+  valueCents          Int
+  asaasSubscriptionId String?            @unique
+  asaasCustomerId     String?
+  nextDueDate         DateTime?
+  canceledAt          DateTime?
+  createdAt           DateTime           @default(now())
+  orders              Order[]
+}
+
+model Invoice {
+  id             String          @id @default(cuid())
+  producerId     String
+  producer       ProducerProfile @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  orderId        String?         @unique
+  order          Order?          @relation(fields: [orderId], references: [id])
+  asaasInvoiceId String?         @unique
+  status         String          // SCHEDULED, AUTHORIZED, ERROR, CANCELED...
+  valueCents     Int
+  customerName   String
+  description    String
+  pdfUrl         String?
+  error          String?
+  createdAt      DateTime        @default(now())
+}
+
+model WebhookDelivery {
+  id         String          @id @default(cuid())
+  producerId String
+  producer   ProducerProfile @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  event      String
+  url        String
+  statusCode Int?
+  ok         Boolean
+  payload    Json
+  createdAt  DateTime        @default(now())
+}
+
+// Contadores diários para o Analytics (visitas à página de vendas e ao checkout)
+model ProductStat {
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  kind      String   // VIEW | CHECKOUT
+  source    String   @default("direto")
+  count     Int      @default(0)
+
+  @@id([productId, day, kind, source])
 }

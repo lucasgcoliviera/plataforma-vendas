@@ -18,7 +18,7 @@ export function ProductForm({ action, product }: { action: Action; product?: Pro
   return (
     <form action={formAction} className="space-y-6">
       <FormError error={state?.error} />
-      {saved && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Alterações salvas.</p>}
+      {saved && <p className="rounded-lg bg-blue-500/10 px-3 py-2 text-sm text-blue-400">Alterações salvas.</p>}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <SelectField label="Tipo" name="type" value={type} onChange={(e) => setType(e.target.value as Product["type"])} disabled={!!product}>
@@ -39,10 +39,10 @@ export function ProductForm({ action, product }: { action: Action; product?: Pro
           className="w-full rounded-lg border border-gray-300 px-3 py-2"
           required
         />
-        {fe?.description?.map((e) => <span key={e} className="block text-sm text-red-600">{e}</span>)}
+        {fe?.description?.map((e) => <span key={e} className="block text-sm text-red-400">{e}</span>)}
       </label>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field
           label="Preço (R$)"
           name="price"
@@ -51,7 +51,16 @@ export function ProductForm({ action, product }: { action: Action; product?: Pro
           required
           errors={fe?.price}
         />
-        <SelectField label="Parcelamento máximo" name="maxInstallments" defaultValue={v?.maxInstallments ?? product?.maxInstallments ?? 12}>
+        {type !== "PHYSICAL" && (
+          <SelectField label="Cobrança" name="recurrence" defaultValue={v?.recurrence ?? product?.recurrence ?? ""}>
+            <option value="">Pagamento único</option>
+            <option value="MONTHLY">Assinatura mensal</option>
+            <option value="QUARTERLY">Assinatura trimestral</option>
+            <option value="SEMIANNUALLY">Assinatura semestral</option>
+            <option value="YEARLY">Assinatura anual</option>
+          </SelectField>
+        )}
+        <SelectField label="Parcelamento máximo (pagamento único)" name="maxInstallments" defaultValue={v?.maxInstallments ?? product?.maxInstallments ?? 12}>
           {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
             <option key={n} value={n}>{n}x</option>
           ))}

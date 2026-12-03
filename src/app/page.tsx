@@ -9,7 +9,7 @@ export default function Home() {
         recebimento direto na sua conta.
       </p>
       <div className="mt-8 flex justify-center gap-3">
-        <Link href="/cadastro/produtor" className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white">
+        <Link href="/cadastro/produtor" className="rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white">
           Começar a vender
         </Link>
         <Link href="/cadastro" className="rounded-lg border px-5 py-3 font-semibold">Criar conta de comprador</Link>

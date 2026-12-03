@@ -2,7 +2,7 @@ import type { CourseModule, EbookFile, Lesson } from "@prisma/client";
 import { addLesson, addModule, deleteEbook, deleteLesson, deleteModule, uploadEbook } from "@/app/actions/content";
 
 const input = "rounded-lg border border-gray-300 px-3 py-2";
-const btn = "rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white";
+const btn = "rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white";
 
 export function CourseEditor({ productId, modules }: { productId: string; modules: (CourseModule & { lessons: Lesson[] })[] }) {
   return (
@@ -16,7 +16,7 @@ export function CourseEditor({ productId, modules }: { productId: string; module
           <div className="mb-3 flex items-center justify-between">
             <h3 className="font-semibold">{m.position + 1}. {m.title}</h3>
             <form action={deleteModule.bind(null, productId, m.id)}>
-              <button className="text-sm text-red-600">Excluir módulo</button>
+              <button className="text-sm text-red-400">Excluir módulo</button>
             </form>
           </div>
           <ul className="mb-3 divide-y">
@@ -26,7 +26,7 @@ export function CourseEditor({ productId, modules }: { productId: string; module
                   {l.title} {l.videoId ? <span className="text-gray-400">· vídeo</span> : null}
                 </span>
                 <form action={deleteLesson.bind(null, productId, l.id)}>
-                  <button className="text-red-600">Excluir</button>
+                  <button className="text-red-400">Excluir</button>
                 </form>
               </li>
             ))}
@@ -56,7 +56,7 @@ export function EbookEditor({ productId, files }: { productId: string; files: Eb
           <li key={f.id} className="flex items-center justify-between px-4 py-2 text-sm">
             <span>{f.fileName} <span className="text-gray-400">· {(f.sizeBytes / 1024 / 1024).toFixed(1)} MB</span></span>
             <form action={deleteEbook.bind(null, productId, f.id)}>
-              <button className="text-red-600">Excluir</button>
+              <button className="text-red-400">Excluir</button>
             </form>
           </li>
         ))}

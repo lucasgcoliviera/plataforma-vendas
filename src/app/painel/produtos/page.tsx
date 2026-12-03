@@ -15,11 +15,11 @@ export default async function Page() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">Meus produtos</h1>
-        <Link href="/painel/produtos/novo" className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white">
+        <Link href="/painel/produtos/novo" className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white">
           Novo produto
         </Link>
       </div>
-      <div className="divide-y rounded-xl border bg-white">
+      <div className="divide-y rounded-xl border bg-card">
         {products.map((p) => (
           <Link key={p.id} href={`/painel/produtos/${p.id}`} className="flex items-center justify-between px-4 py-3 hover:bg-gray-50">
             <div>

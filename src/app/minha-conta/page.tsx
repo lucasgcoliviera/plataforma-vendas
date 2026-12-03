@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { buyerRefund } from "@/app/actions/finance";
+import { buyerCancelSubscription } from "@/app/actions/subscriptions";
+import { cycleLabel } from "@/lib/painel";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { activeAccess } from "@/lib/orders";
 import { brl } from "@/lib/format";
 import { productTypeLabel } from "@/lib/labels";
 
@@ -10,9 +13,14 @@ const shipStatus = { WAITING: "Preparando envio", POSTED: "Enviado", DELIVERED: 
 
 export default async function Page() {
   const user = await requireUser();
+  const subscriptions = await db.subscription.findMany({
+    where: { buyerId: user.id, asaasSubscriptionId: { not: null } },
+    include: { product: true },
+    orderBy: { createdAt: "desc" },
+  });
   const [enrollments, orders] = await Promise.all([
     db.enrollment.findMany({
-      where: { userId: user.id, revokedAt: null },
+      where: { userId: user.id, ...activeAccess() },
       include: { product: { include: { producer: true, ebookFiles: true } } },
       orderBy: { createdAt: "desc" },
     }),
@@ -29,13 +37,13 @@ export default async function Page() {
         <h1 className="text-2xl font-bold">Meus conteúdos</h1>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {enrollments.map(({ product }) => (
-            <div key={product.id} className="flex flex-col rounded-xl border bg-white p-4">
-              <span className="text-xs font-semibold text-emerald-700">{productTypeLabel[product.type]}</span>
+            <div key={product.id} className="flex flex-col rounded-xl border bg-card p-4">
+              <span className="text-xs font-semibold text-blue-400">{productTypeLabel[product.type]}</span>
               <p className="mt-1 font-semibold">{product.title}</p>
               <p className="mb-4 text-sm text-gray-500">{product.producer.displayName}</p>
               <div className="mt-auto space-y-2">
                 {product.type === "COURSE" && (
-                  <Link href={`/aprender/${product.id}`} className="block rounded-lg bg-emerald-600 py-2 text-center font-semibold text-white">
+                  <Link href={`/aprender/${product.id}`} className="block rounded-lg bg-blue-600 py-2 text-center font-semibold text-white">
                     Assistir
                   </Link>
                 )}
@@ -52,9 +60,37 @@ export default async function Page() {
         </div>
       </section>
 
+      {subscriptions.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-xl font-bold">Assinaturas</h2>
+          <div className="divide-y rounded-xl border bg-card">
+            {subscriptions.map((s) => (
+              <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <div>
+                  <p className="font-medium">{s.product.title}</p>
+                  <p className="text-gray-500">
+                    {brl(s.valueCents)} · {cycleLabel[s.cycle]} ·{" "}
+                    {s.status === "ACTIVE"
+                      ? `próxima cobrança em ${s.nextDueDate?.toLocaleDateString("pt-BR")}`
+                      : s.status === "OVERDUE"
+                        ? "pagamento em atraso"
+                        : `cancelada em ${s.canceledAt?.toLocaleDateString("pt-BR")}`}
+                  </p>
+                </div>
+                {s.status !== "CANCELED" && (
+                  <form action={buyerCancelSubscription.bind(null, s.id)}>
+                    <button className="text-gray-500 hover:text-red-400">Cancelar assinatura</button>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section className="space-y-4">
         <h2 className="text-xl font-bold">Pedidos</h2>
-        <div className="divide-y rounded-xl border bg-white">
+        <div className="divide-y rounded-xl border bg-card">
           {orders.map((o) => (
             <div key={o.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
               <div>
@@ -68,14 +104,14 @@ export default async function Page() {
               <div className="flex items-center gap-3">
                 <span className="font-semibold">{brl(o.amountCents)}</span>
                 {o.status === "PENDING" && (
-                  <Link href={`/pedido/${o.publicToken}`} className="text-emerald-700">Pagar</Link>
+                  <Link href={`/pedido/${o.publicToken}`} className="text-blue-400">Pagar</Link>
                 )}
                 {o.status === "PAID" &&
                   (o.refundRequestedAt ? (
                     <span className="text-gray-500">Reembolso solicitado</span>
                   ) : (
                     <form action={buyerRefund.bind(null, o.id)}>
-                      <button className="text-gray-500 hover:text-red-600">Pedir reembolso</button>
+                      <button className="text-gray-500 hover:text-red-400">Pedir reembolso</button>
                     </form>
                   ))}
               </div>

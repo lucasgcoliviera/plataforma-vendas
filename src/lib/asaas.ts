@@ -127,3 +127,57 @@ export function createPixTransfer(apiKey: string, input: { value: number; pixAdd
     apiKey,
   );
 }
+
+// ---------- Assinaturas ----------
+export type CreateSubscriptionInput = Omit<CreatePaymentInput, "value" | "totalValue" | "installmentCount" | "dueDate"> & {
+  value: number;
+  nextDueDate: string;
+  cycle: string;
+};
+
+export function createSubscription(input: CreateSubscriptionInput) {
+  return asaas<{ id: string; status: string; nextDueDate: string }>("/subscriptions", { method: "POST", body: JSON.stringify(input) });
+}
+
+export function listSubscriptionPayments(subscriptionId: string) {
+  return asaas<{ data: AsaasPayment[] }>(`/subscriptions/${subscriptionId}/payments`);
+}
+
+export function cancelSubscription(subscriptionId: string) {
+  return asaas<{ deleted: boolean }>(`/subscriptions/${subscriptionId}`, { method: "DELETE" });
+}
+
+// ---------- Nota fiscal (NFS-e), emitida pela subconta do produtor ----------
+export type AsaasInvoice = { id: string; status: string; pdfUrl?: string | null };
+
+export function findOrCreateCustomerIn(apiKey: string, c: { name: string; email: string; cpfCnpj: string }) {
+  return asaas<{ data: { id: string }[] }>(`/customers?cpfCnpj=${encodeURIComponent(c.cpfCnpj)}`, {}, apiKey).then((r) =>
+    r.data[0] ? r.data[0] : asaas<{ id: string }>("/customers", { method: "POST", body: JSON.stringify({ ...c, notificationDisabled: true }) }, apiKey),
+  );
+}
+
+export function scheduleInvoice(
+  apiKey: string,
+  input: {
+    customer: string;
+    serviceDescription: string;
+    observations: string;
+    value: number;
+    deductions: number;
+    effectiveDate: string;
+    externalReference?: string;
+    municipalServiceCode: string;
+    municipalServiceName: string;
+    taxes: { retainIss: boolean; iss: number; cofins: number; csll: number; inss: number; ir: number; pis: number };
+  },
+) {
+  return asaas<AsaasInvoice>("/invoices", { method: "POST", body: JSON.stringify(input) }, apiKey);
+}
+
+export function authorizeInvoice(apiKey: string, id: string) {
+  return asaas<AsaasInvoice>(`/invoices/${id}/authorize`, { method: "POST", body: "{}" }, apiKey);
+}
+
+export function getInvoice(apiKey: string, id: string) {
+  return asaas<AsaasInvoice>(`/invoices/${id}`, {}, apiKey);
+}

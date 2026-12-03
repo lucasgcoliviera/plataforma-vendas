@@ -1,97 +1,117 @@
-import { markDelivered, markShipped } from "@/app/actions/sales";
-import { producerRefund } from "@/app/actions/finance";
-import { requireUser } from "@/lib/auth";
+import Link from "next/link";
+import { Badge, Card, Empty, PageHeader, Stat, btnGhost, input } from "@/components/painel/ui";
 import { db } from "@/lib/db";
 import { brl } from "@/lib/format";
+import { methodLabel, orderStatusLabel, requireProducer } from "@/lib/painel";
+import { salesWhere, type SalesFilters } from "@/lib/sales-query";
 
-const statusLabel = { PENDING: "Pendente", PAID: "Pago", REFUNDED: "Reembolsado", CANCELED: "Cancelado", CHARGEBACK: "Contestado" };
-const methodLabel = { PIX: "Pix", CREDIT_CARD: "Cartão", BOLETO: "Boleto" };
+const PER_PAGE = 25;
+const tone = { PAID: "blue", PENDING: "amber", REFUNDED: "red", CHARGEBACK: "red", CANCELED: "gray" } as const;
 
-export default async function Page() {
-  const user = await requireUser(["PRODUCER"]);
-  const orders = await db.order.findMany({
-    where: { product: { producerId: user.producer!.id }, status: { not: "CANCELED" } },
-    include: { product: true, buyer: true, shipment: true, affiliation: { include: { user: true } } },
-    orderBy: { createdAt: "desc" },
-    take: 200,
-  });
-  const toShip = orders.filter((o) => o.status === "PAID" && o.shipment?.status === "WAITING");
+export default async function Page({ searchParams }: { searchParams: Promise<SalesFilters & { pagina?: string }> }) {
+  const { producer } = await requireProducer();
+  const f = await searchParams;
+  const page = Math.max(1, Number(f.pagina) || 1);
+  const where = salesWhere(producer.id, f);
+
+  const [orders, total, sums, products] = await Promise.all([
+    db.order.findMany({
+      where,
+      include: { product: true, buyer: true, affiliation: { include: { user: true } }, subscription: true },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * PER_PAGE,
+      take: PER_PAGE,
+    }),
+    db.order.count({ where }),
+    db.order.aggregate({ where: { ...where, status: "PAID" }, _sum: { producerCents: true, amountCents: true }, _count: true }),
+    db.product.findMany({ where: { producerId: producer.id }, select: { id: true, title: true }, orderBy: { title: "asc" } }),
+  ]);
+  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+  const qs = (extra: Record<string, string>) =>
+    new URLSearchParams({ ...(Object.fromEntries(Object.entries(f).filter(([, v]) => v)) as Record<string, string>), ...extra }).toString();
 
   return (
-    <div className="space-y-8">
-      <h1 className="text-2xl font-bold">Vendas</h1>
+    <div className="space-y-6">
+      <PageHeader title="Minhas vendas" subtitle="Todas as vendas dos seus produtos">
+        <a href={`/painel/vendas/exportar?${qs({})}`} className={btnGhost}>Exportar CSV</a>
+      </PageHeader>
 
-      {toShip.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold">Para enviar ({toShip.length})</h2>
-          {toShip.map((o) => {
-            const s = o.shipment!;
-            return (
-              <div key={o.id} className="rounded-xl border bg-white p-4 text-sm">
-                <p className="font-medium">{o.product.title} · {s.service}</p>
-                <p className="text-gray-600">
-                  {s.recipientName} · {s.address}, {s.addressNumber} {s.complement} · {s.province} · {s.city}/{s.state} · CEP {s.postalCode}
-                </p>
-                <form action={markShipped.bind(null, o.id)} className="mt-3 flex gap-2">
-                  <input name="trackingCode" placeholder="Código de rastreio" required className="flex-1 rounded-lg border px-3 py-2" />
-                  <button className="rounded-lg bg-emerald-600 px-3 py-2 font-semibold text-white">Marcar como enviado</button>
-                </form>
-              </div>
-            );
-          })}
-        </section>
-      )}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Vendas aprovadas (filtro)" value={String(sums._count)} />
+        <Stat label="Valor bruto" value={brl(sums._sum.amountCents ?? 0)} />
+        <Stat label="Você recebe" value={brl(sums._sum.producerCents ?? 0)} />
+      </div>
 
-      <section className="overflow-x-auto rounded-xl border bg-white">
+      <Card className="p-4">
+        <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]">
+          <input name="q" defaultValue={f.q} placeholder="Buscar comprador, e-mail, produto ou ID" className={input} />
+          <select name="status" defaultValue={f.status ?? ""} className={input}>
+            <option value="">Todos os status</option>
+            {Object.entries(orderStatusLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select name="metodo" defaultValue={f.metodo ?? ""} className={input}>
+            <option value="">Todas as formas</option>
+            {Object.entries(methodLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select name="produto" defaultValue={f.produto ?? ""} className={input}>
+            <option value="">Todos os produtos</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+          <select name="dias" defaultValue={f.dias ?? ""} className={input}>
+            <option value="">Todo o período</option>
+            <option value="7">Últimos 7 dias</option>
+            <option value="30">Últimos 30 dias</option>
+            <option value="90">Últimos 90 dias</option>
+            <option value="365">Últimos 12 meses</option>
+          </select>
+          <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white">Filtrar</button>
+        </form>
+      </Card>
+
+      <Card className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <thead className="bg-gray-50 text-gray-500">
-            <tr>
-              <th className="px-4 py-2">Data</th>
-              <th className="px-4 py-2">Produto</th>
-              <th className="px-4 py-2">Comprador</th>
-              <th className="px-4 py-2">Pagamento</th>
-              <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2 text-right">Você recebe</th>
-              <th className="px-4 py-2"></th>
+          <thead className="text-xs tracking-wide text-gray-500 uppercase">
+            <tr className="border-b border-gray-200">
+              <th className="px-4 py-3">Data</th>
+              <th className="px-4 py-3">Produto</th>
+              <th className="px-4 py-3">Comprador</th>
+              <th className="px-4 py-3">Pagamento</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Você recebe</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-gray-200">
             {orders.map((o) => (
-              <tr key={o.id} className="border-t">
-                <td className="px-4 py-2">{o.createdAt.toLocaleDateString("pt-BR")}</td>
-                <td className="px-4 py-2">
-                  {o.product.title}
-                  {o.affiliation && <span className="block text-xs text-gray-500">via {o.affiliation.user.name}</span>}
+              <tr key={o.id} className="hover:bg-gray-100/50">
+                <td className="px-4 py-3 whitespace-nowrap text-gray-600">{o.createdAt.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</td>
+                <td className="px-4 py-3">
+                  <Link href={`/painel/vendas/${o.id}`} className="font-medium text-gray-900 hover:text-blue-400">{o.product.title}</Link>
+                  <span className="block text-xs text-gray-500">
+                    {o.subscription ? "Assinatura" : "Venda única"}
+                    {o.affiliation && ` · via ${o.affiliation.user.name}`}
+                  </span>
                 </td>
-                <td className="px-4 py-2">{o.buyer.name}<span className="block text-xs text-gray-500">{o.buyer.email}</span></td>
-                <td className="px-4 py-2">{methodLabel[o.paymentMethod]}{o.installments > 1 ? ` ${o.installments}x` : ""}</td>
-                <td className="px-4 py-2">
-                  {statusLabel[o.status]}
-                  {o.shipment?.trackingCode && <span className="block text-xs text-gray-500">{o.shipment.trackingCode}</span>}
+                <td className="px-4 py-3">{o.buyer.name}<span className="block text-xs text-gray-500">{o.buyer.email}</span></td>
+                <td className="px-4 py-3">{methodLabel[o.paymentMethod]}{o.installments > 1 ? ` ${o.installments}x` : ""}</td>
+                <td className="px-4 py-3">
+                  <Badge tone={tone[o.status]}>{orderStatusLabel[o.status]}</Badge>
+                  {o.refundRequestedAt && o.status === "PAID" && <span className="mt-1 block text-xs text-red-400">Pediu reembolso</span>}
                 </td>
-                <td className="px-4 py-2 text-right font-medium">{brl(o.producerCents)}</td>
-                <td className="space-y-1 px-4 py-2 text-right">
-                  {o.status === "PAID" && o.shipment?.status === "POSTED" && (
-                    <form action={markDelivered.bind(null, o.id)}>
-                      <button className="text-emerald-700">Entregue</button>
-                    </form>
-                  )}
-                  {o.status === "PAID" && (
-                    <form action={producerRefund.bind(null, o.id)}>
-                      <button className={o.refundRequestedAt ? "font-semibold text-red-600" : "text-gray-500"}>
-                        {o.refundRequestedAt ? "Reembolso solicitado · aprovar" : "Reembolsar"}
-                      </button>
-                    </form>
-                  )}
-                </td>
+                <td className="px-4 py-3 text-right font-semibold text-gray-900">{brl(o.producerCents)}</td>
               </tr>
             ))}
-            {orders.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-6 text-center text-gray-500">Nenhuma venda ainda.</td></tr>
-            )}
           </tbody>
         </table>
-      </section>
+        {orders.length === 0 && <Empty>Nenhuma venda encontrada com esses filtros.</Empty>}
+      </Card>
+
+      {pages > 1 && (
+        <div className="flex items-center justify-center gap-2 text-sm">
+          {page > 1 && <Link href={`?${qs({ pagina: String(page - 1) })}`} className={btnGhost}>Anterior</Link>}
+          <span className="text-gray-500">Página {page} de {pages}</span>
+          {page < pages && <Link href={`?${qs({ pagina: String(page + 1) })}`} className={btnGhost}>Próxima</Link>}
+        </div>
+      )}
     </div>
   );
 }

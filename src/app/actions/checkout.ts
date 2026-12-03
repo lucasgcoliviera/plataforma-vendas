@@ -2,13 +2,22 @@
 
 import bcrypt from "bcryptjs";
 import { randomBytes } from "crypto";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { PaymentMethod } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getSession, createSession } from "@/lib/session";
-import { AsaasError, asaasConfigured, createCustomer, createPayment, type SplitRule } from "@/lib/asaas";
+import {
+  AsaasError,
+  asaasConfigured,
+  createCustomer,
+  createPayment,
+  createSubscription,
+  listSubscriptionPayments,
+  type AsaasPayment,
+  type SplitRule,
+} from "@/lib/asaas";
 import { isValidCnpj, isValidCpf, onlyDigits } from "@/lib/format";
 import { keep } from "@/lib/form-values";
 import { markOrderCanceled, markOrderPaid } from "@/lib/orders";
@@ -150,8 +159,26 @@ export async function checkout(slug: string, ref: string | undefined, _: FormSta
   const producerTotal = split.producerCents + shippingCents; // frete vai para o produtor, que despacha
   const { producerPct, affiliatePct } = splitPercentages(amountCents, producerTotal, split.affiliateCents);
 
+  const jar = await cookies();
+  const recurring = !!product.recurrence && !physical;
+  const subscription = recurring
+    ? await db.subscription.create({
+        data: {
+          buyerId: user.id,
+          productId: product.id,
+          affiliationId: affiliation?.id,
+          cycle: product.recurrence!,
+          paymentMethod: b.method as PaymentMethod,
+          valueCents: amountCents,
+        },
+      })
+    : null;
+
   const order = await db.order.create({
     data: {
+      subscriptionId: subscription?.id,
+      utmSource: jar.get("utm_source")?.value ?? null,
+      utmCampaign: jar.get("utm_campaign")?.value ?? null,
       buyerId: user.id,
       productId: product.id,
       affiliationId: affiliation?.id,
@@ -177,27 +204,53 @@ export async function checkout(slug: string, ref: string | undefined, _: FormSta
     const total = amountCents / 100;
     const h = await headers();
     const [month, year] = c ? c.cardExpiry.split("/") : [];
-    const payment = await createPayment({
-      customer: customer.id,
-      billingType: b.method,
-      ...(c && c.installments > 1 ? { installmentCount: c.installments, totalValue: total } : { value: total }),
-      dueDate: dueDate(b.method === "BOLETO" ? 3 : b.method === "PIX" ? 1 : 0),
-      description: product.title,
-      externalReference: order.id,
-      split: rules,
-      ...(c && {
-        creditCard: { holderName: c.cardHolder, number: c.cardNumber, expiryMonth: month, expiryYear: `20${year}`, ccv: c.cardCvv },
-        creditCardHolderInfo: {
-          name: b.name,
-          email: b.email,
-          cpfCnpj: b.cpfCnpj,
-          postalCode: c.holderPostalCode,
-          addressNumber: c.holderAddressNumber,
-          phone: b.phone,
-        },
-        remoteIp: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "127.0.0.1",
-      }),
-    });
+    const cardData = c && {
+      creditCard: { holderName: c.cardHolder, number: c.cardNumber, expiryMonth: month, expiryYear: `20${year}`, ccv: c.cardCvv },
+      creditCardHolderInfo: {
+        name: b.name,
+        email: b.email,
+        cpfCnpj: b.cpfCnpj,
+        postalCode: c.holderPostalCode,
+        addressNumber: c.holderAddressNumber,
+        phone: b.phone,
+      },
+      remoteIp: h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "127.0.0.1",
+    };
+    const firstDue = dueDate(b.method === "BOLETO" ? 3 : b.method === "PIX" ? 1 : 0);
+
+    let payment: AsaasPayment;
+    if (subscription) {
+      // Assinatura: o Asaas gera uma cobrança por ciclo, todas com o mesmo split
+      const sub = await createSubscription({
+        customer: customer.id,
+        billingType: b.method,
+        value: total,
+        nextDueDate: firstDue,
+        cycle: subscription.cycle,
+        description: product.title,
+        externalReference: subscription.id,
+        split: rules,
+        ...cardData,
+      });
+      await db.subscription.update({
+        where: { id: subscription.id },
+        data: { asaasSubscriptionId: sub.id, asaasCustomerId: customer.id, nextDueDate: new Date(sub.nextDueDate) },
+      });
+      const first = (await listSubscriptionPayments(sub.id)).data[0];
+      if (!first) throw new AsaasError("Assinatura criada sem cobrança inicial", 0, null);
+      payment = first;
+    } else {
+      payment = await createPayment({
+        customer: customer.id,
+        billingType: b.method,
+        ...(c && c.installments > 1 ? { installmentCount: c.installments, totalValue: total } : { value: total }),
+        dueDate: firstDue,
+        description: product.title,
+        externalReference: order.id,
+        split: rules,
+        ...cardData,
+      });
+    }
 
     await db.order.update({
       where: { id: order.id },
@@ -212,6 +265,7 @@ export async function checkout(slug: string, ref: string | undefined, _: FormSta
     if (["CONFIRMED", "RECEIVED"].includes(payment.status)) await markOrderPaid(order.id);
   } catch (e) {
     await markOrderCanceled(order.id);
+    if (subscription) await db.subscription.update({ where: { id: subscription.id }, data: { status: "CANCELED", canceledAt: new Date() } });
     console.error("Falha no pagamento", e);
     return fail({ error: e instanceof AsaasError ? e.message : "Não foi possível processar o pagamento" });
   }

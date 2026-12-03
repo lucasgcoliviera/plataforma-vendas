@@ -11,6 +11,7 @@ type Props = {
   physical: boolean;
   priceCents: number;
   maxInstallments: number;
+  recurrenceLabel?: string;
   defaults: { name?: string; email?: string; cpfCnpj?: string; phone?: string };
 };
 
@@ -22,7 +23,7 @@ const methods = [
   { id: "BOLETO", label: "Boleto" },
 ] as const;
 
-export function CheckoutForm({ slug, refCode, physical, priceCents, maxInstallments, defaults }: Props) {
+export function CheckoutForm({ slug, refCode, physical, priceCents, maxInstallments, recurrenceLabel, defaults }: Props) {
   const [state, action] = useActionState(checkout.bind(null, slug, refCode), undefined);
   const [method, setMethod] = useState<string>(state?.values?.method ?? "PIX");
   const [installments, setInstallments] = useState(state?.values?.installments ?? "1");
@@ -78,8 +79,8 @@ export function CheckoutForm({ slug, refCode, physical, priceCents, maxInstallme
           <Field label="UF" name="state" maxLength={2} defaultValue={v.state} required errors={fe?.state} />
           <div className="space-y-2 sm:col-span-3">
             <input type="hidden" name="shippingId" value={shippingId} />
-            {quoteError && <p className="text-sm text-red-600">{quoteError}</p>}
-            {fe?.shippingId && quotes.length === 0 && <p className="text-sm text-red-600">{fe.shippingId[0]}</p>}
+            {quoteError && <p className="text-sm text-red-400">{quoteError}</p>}
+            {fe?.shippingId && quotes.length === 0 && <p className="text-sm text-red-400">{fe.shippingId[0]}</p>}
             {quotes.length === 0 && !quoteError && <p className="text-sm text-gray-500">Informe o CEP para calcular o frete.</p>}
             {quotes.map((q) => (
               <label key={q.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
@@ -104,7 +105,7 @@ export function CheckoutForm({ slug, refCode, physical, priceCents, maxInstallme
               type="button"
               key={m.id}
               onClick={() => setMethod(m.id)}
-              className={`rounded-lg border px-3 py-2 font-medium ${method === m.id ? "border-emerald-600 bg-emerald-50 text-emerald-800" : ""}`}
+              className={`rounded-lg border px-3 py-2 font-medium ${method === m.id ? "border-blue-500 bg-blue-500/10 text-blue-400" : ""}`}
             >
               {m.label}
             </button>
@@ -139,9 +140,13 @@ export function CheckoutForm({ slug, refCode, physical, priceCents, maxInstallme
       <div className="space-y-1 rounded-xl bg-gray-50 p-4 text-sm">
         <div className="flex justify-between"><span>Produto</span><span>{brl(priceCents)}</span></div>
         {physical && <div className="flex justify-between"><span>Frete</span><span>{brl(shippingCents)}</span></div>}
-        <div className="flex justify-between text-base font-bold"><span>Total</span><span>{brl(total)}</span></div>
+        <div className="flex justify-between text-base font-bold">
+          <span>{recurrenceLabel ? `Total (${recurrenceLabel.toLowerCase()})` : "Total"}</span>
+          <span>{brl(total)}</span>
+        </div>
+        {recurrenceLabel && <p className="text-xs text-gray-500">Cobrança recorrente. Cancele quando quiser em Minhas compras.</p>}
       </div>
-      <Submit>Finalizar compra</Submit>
+      <Submit>{recurrenceLabel ? "Assinar agora" : "Finalizar compra"}</Submit>
     </form>
   );
 }
