@@ -1,0 +1,244 @@
+// Modelo de dados completo da plataforma.
+// Etapa 1 usa User/ProducerProfile; as demais tabelas já existem para as próximas etapas.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  PRODUCER
+  ADMIN
+}
+
+enum ProducerStatus {
+  PENDING   // aguardando criação/aprovação da subconta Asaas
+  APPROVED
+  REJECTED
+}
+
+enum ProductType {
+  COURSE
+  EBOOK
+  PHYSICAL
+}
+
+enum ProductStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  BOLETO
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  REFUNDED
+  CANCELED
+  CHARGEBACK
+}
+
+enum ShipmentStatus {
+  WAITING
+  POSTED
+  DELIVERED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(BUYER)
+  cpfCnpj      String?
+  phone        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  producer     ProducerProfile?
+  orders       Order[]          @relation("BuyerOrders")
+  enrollments  Enrollment[]
+  affiliations Affiliation[]
+  progress     LessonProgress[]
+}
+
+model ProducerProfile {
+  id             String         @id @default(cuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  displayName    String
+  slug           String         @unique
+  status         ProducerStatus @default(PENDING)
+  birthDate      DateTime?
+  companyType    String?        // MEI, LIMITED, INDIVIDUAL, ASSOCIATION (exigido pela Asaas p/ CNPJ)
+  incomeValue    Int?           // faturamento/renda mensal em reais (exigido pela Asaas)
+  postalCode     String?
+  address        String?
+  addressNumber  String?
+  province       String?        // bairro
+  // Subconta Asaas: o walletId é usado no split. A apiKey da subconta é guardada criptografada.
+  asaasAccountId String?        @unique
+  asaasWalletId  String?        @unique
+  asaasApiKeyEnc String?
+  asaasError     String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  products       Product[]
+}
+
+model Product {
+  id                    String        @id @default(cuid())
+  producerId            String
+  producer              ProducerProfile @relation(fields: [producerId], references: [id], onDelete: Cascade)
+  type                  ProductType
+  status                ProductStatus @default(DRAFT)
+  title                 String
+  slug                  String        @unique
+  description           String
+  coverUrl              String?
+  priceCents            Int
+  maxInstallments       Int           @default(12)
+  affiliateEnabled      Boolean       @default(false)
+  affiliateCommissionBp Int           @default(0) // basis points: 3000 = 30%
+  // Físico
+  stock                 Int?
+  weightGrams           Int?
+  heightCm              Int?
+  widthCm               Int?
+  lengthCm              Int?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+
+  modules      CourseModule[]
+  ebookFiles   EbookFile[]
+  orders       Order[]
+  enrollments  Enrollment[]
+  affiliations Affiliation[]
+}
+
+model CourseModule {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  title     String
+  position  Int
+  lessons   Lesson[]
+}
+
+model Lesson {
+  id          String       @id @default(cuid())
+  moduleId    String
+  module      CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title       String
+  position    Int
+  videoId     String?      // id do vídeo no Bunny Stream
+  content     String?
+  durationSec Int?
+  progress    LessonProgress[]
+}
+
+model LessonProgress {
+  userId      String
+  lessonId    String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson      Lesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  completedAt DateTime @default(now())
+
+  @@id([userId, lessonId])
+}
+
+model EbookFile {
+  id         String  @id @default(cuid())
+  productId  String
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fileName   String
+  storageKey String  // chave no armazenamento privado (S3/R2)
+  sizeBytes  Int
+}
+
+model Affiliation {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  code      String   @unique
+  approved  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  orders    Order[]
+
+  @@unique([userId, productId])
+}
+
+model Order {
+  id                 String        @id @default(cuid())
+  buyerId            String
+  buyer              User          @relation("BuyerOrders", fields: [buyerId], references: [id])
+  productId          String
+  product            Product       @relation(fields: [productId], references: [id])
+  affiliationId      String?
+  affiliation        Affiliation?  @relation(fields: [affiliationId], references: [id])
+  status             OrderStatus   @default(PENDING)
+  paymentMethod      PaymentMethod
+  installments       Int           @default(1)
+  amountCents        Int           // total pago pelo comprador (produto + frete)
+  shippingCents      Int           @default(0)
+  platformFeeCents   Int           @default(0)
+  affiliateCents     Int           @default(0)
+  producerCents      Int           @default(0)
+  asaasPaymentId     String?       @unique
+  asaasCustomerId    String?
+  paidAt             DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  shipment           Shipment?
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  revokedAt DateTime?
+
+  @@unique([userId, productId])
+}
+
+model Shipment {
+  id            String         @id @default(cuid())
+  orderId       String         @unique
+  order         Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status        ShipmentStatus @default(WAITING)
+  recipientName String
+  postalCode    String
+  address       String
+  addressNumber String
+  complement    String?
+  province      String
+  city          String
+  state         String
+  service       String?        // serviço Melhor Envio (PAC, SEDEX...)
+  trackingCode  String?
+  updatedAt     DateTime       @updatedAt
+}
+
+// Eventos de webhook recebidos (idempotência)
+model WebhookEvent {
+  id         String   @id // id do evento Asaas
+  event      String
+  payload    Json
+  receivedAt DateTime @default(now())
+}
