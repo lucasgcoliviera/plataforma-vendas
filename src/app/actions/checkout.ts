@@ -128,15 +128,19 @@ export async function checkout(slug: string, ref: string | undefined, _: FormSta
   let shippingCents = 0;
   let shippingService: string | undefined;
   if (physical && a) {
-    const [quote] = await quoteShipping({
+    // Recalcula no servidor para o comprador não alterar o valor do frete
+    const quotes = await quoteShipping({
+      fromPostalCode: product.producer.postalCode ?? "",
       toPostalCode: a.postalCode,
       weightGrams: product.weightGrams ?? 0,
       heightCm: product.heightCm ?? 0,
       widthCm: product.widthCm ?? 0,
       lengthCm: product.lengthCm ?? 0,
-    });
-    shippingCents = quote.cents;
-    shippingService = quote.service;
+    }).catch(() => []);
+    const chosen = quotes.find((q) => q.id === raw.shippingId) ?? null;
+    if (!chosen) return fail({ fieldErrors: { shippingId: ["Calcule e escolha o frete"] } });
+    shippingCents = chosen.cents;
+    shippingService = chosen.service;
   }
 
   const split = computeSplit(product.priceCents, product.affiliateCommissionBp, !!affiliation);

@@ -39,9 +39,14 @@ export default async function Page() {
           </div>
         ))}
       </div>
-      <Link href="/painel/produtos" className="inline-block rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white">
-        Gerenciar produtos
-      </Link>
+      <div className="flex gap-3">
+        <Link href="/painel/produtos" className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white">
+          Gerenciar produtos
+        </Link>
+        <Link href="/painel/vendas" className="rounded-lg border bg-white px-4 py-2 font-semibold">
+          Ver vendas
+        </Link>
+      </div>
     </div>
   );
 }

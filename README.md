@@ -20,7 +20,7 @@ Para criar as subcontas dos produtores, gere uma chave de API no [sandbox do Asa
 - [x] 1. Cadastro de produtores (com subconta Asaas), compradores e admin
 - [x] 2. Produtos (curso, e-book, físico) e página de vendas
 - [x] 3. Checkout Pix/cartão/boleto com split automático
-- [ ] 4. Entrega: área de membros, download de e-book, frete (Melhor Envio) e estoque
+- [x] 4. Entrega: área de membros, download de e-book, frete (Melhor Envio) e estoque
 - [ ] 5. Afiliados
 - [ ] 6. Painéis de vendas, saques e reembolsos
 

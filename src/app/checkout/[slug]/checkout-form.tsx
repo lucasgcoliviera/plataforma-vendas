@@ -10,10 +10,11 @@ type Props = {
   refCode?: string;
   physical: boolean;
   priceCents: number;
-  shippingCents: number;
   maxInstallments: number;
   defaults: { name?: string; email?: string; cpfCnpj?: string; phone?: string };
 };
+
+type Quote = { id: string; service: string; cents: number; days?: number };
 
 const methods = [
   { id: "PIX", label: "Pix" },
@@ -21,13 +22,27 @@ const methods = [
   { id: "BOLETO", label: "Boleto" },
 ] as const;
 
-export function CheckoutForm({ slug, refCode, physical, priceCents, shippingCents, maxInstallments, defaults }: Props) {
+export function CheckoutForm({ slug, refCode, physical, priceCents, maxInstallments, defaults }: Props) {
   const [state, action] = useActionState(checkout.bind(null, slug, refCode), undefined);
   const [method, setMethod] = useState<string>(state?.values?.method ?? "PIX");
   const [installments, setInstallments] = useState(state?.values?.installments ?? "1");
   const fe = state?.fieldErrors;
   const v: Record<string, string | undefined> = { ...defaults, ...state?.values };
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [shippingId, setShippingId] = useState(state?.values?.shippingId ?? "");
+  const [quoteError, setQuoteError] = useState("");
+  const shippingCents = quotes.find((q) => q.id === shippingId)?.cents ?? 0;
   const total = priceCents + (physical ? shippingCents : 0);
+
+  async function calcShipping(cep: string) {
+    if (cep.replace(/\D/g, "").length !== 8) return;
+    setQuoteError("");
+    const res = await fetch(`/api/frete?slug=${encodeURIComponent(slug)}&cep=${cep}`);
+    const data = await res.json();
+    if (!res.ok) return setQuoteError(data.error ?? "Erro no frete");
+    setQuotes(data.quotes);
+    setShippingId((cur) => (data.quotes.some((q: Quote) => q.id === cur) ? cur : data.quotes[0]?.id ?? ""));
+  }
 
   return (
     <form action={action} className="space-y-6">
@@ -43,7 +58,14 @@ export function CheckoutForm({ slug, refCode, physical, priceCents, shippingCent
       {physical && (
         <fieldset className="grid gap-4 sm:grid-cols-3">
           <legend className="mb-2 font-semibold">Endereço de entrega</legend>
-          <Field label="CEP" name="postalCode" defaultValue={v.postalCode} required errors={fe?.postalCode} />
+          <Field
+            label="CEP"
+            name="postalCode"
+            defaultValue={v.postalCode}
+            required
+            errors={fe?.postalCode}
+            onBlur={(e) => calcShipping(e.target.value)}
+          />
           <div className="sm:col-span-2">
             <Field label="Endereço" name="address" defaultValue={v.address} required errors={fe?.address} />
           </div>
@@ -54,6 +76,22 @@ export function CheckoutForm({ slug, refCode, physical, priceCents, shippingCent
             <Field label="Cidade" name="city" defaultValue={v.city} required errors={fe?.city} />
           </div>
           <Field label="UF" name="state" maxLength={2} defaultValue={v.state} required errors={fe?.state} />
+          <div className="space-y-2 sm:col-span-3">
+            <input type="hidden" name="shippingId" value={shippingId} />
+            {quoteError && <p className="text-sm text-red-600">{quoteError}</p>}
+            {fe?.shippingId && quotes.length === 0 && <p className="text-sm text-red-600">{fe.shippingId[0]}</p>}
+            {quotes.length === 0 && !quoteError && <p className="text-sm text-gray-500">Informe o CEP para calcular o frete.</p>}
+            {quotes.map((q) => (
+              <label key={q.id} className="flex items-center justify-between rounded-lg border px-3 py-2">
+                <span className="flex items-center gap-2">
+                  <input type="radio" checked={shippingId === q.id} onChange={() => setShippingId(q.id)} />
+                  {q.service}
+                  {q.days ? <span className="text-sm text-gray-500">· até {q.days} dias úteis</span> : null}
+                </span>
+                <span className="font-medium">{brl(q.cents)}</span>
+              </label>
+            ))}
+          </div>
         </fieldset>
       )}
 

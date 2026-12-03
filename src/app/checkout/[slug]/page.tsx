@@ -15,7 +15,6 @@ export default async function Page({
   const product = await db.product.findFirst({ where: { slug, status: "PUBLISHED" }, include: { producer: true } });
   if (!product) notFound();
   const user = await currentUser();
-  const shippingCents = Number(process.env.SHIPPING_FLAT_CENTS ?? 2500);
 
   return (
     <div className="mx-auto grid max-w-5xl gap-8 lg:grid-cols-[1fr_320px]">
@@ -26,7 +25,6 @@ export default async function Page({
           refCode={ref}
           physical={product.type === "PHYSICAL"}
           priceCents={product.priceCents}
-          shippingCents={shippingCents}
           maxInstallments={product.maxInstallments}
           defaults={{ name: user?.name, email: user?.email, cpfCnpj: user?.cpfCnpj ?? "", phone: user?.phone ?? "" }}
         />

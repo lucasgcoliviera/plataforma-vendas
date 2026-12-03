@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { setProductStatus, updateProduct } from "@/app/actions/products";
 import { ProductForm } from "@/components/product-form";
+import { CourseEditor, EbookEditor } from "@/components/content-editor";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { productStatusLabel } from "@/lib/labels";
@@ -9,7 +10,13 @@ import { productStatusLabel } from "@/lib/labels";
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser(["PRODUCER"]);
-  const product = await db.product.findFirst({ where: { id, producerId: user.producer!.id } });
+  const product = await db.product.findFirst({
+    where: { id, producerId: user.producer!.id },
+    include: {
+      modules: { orderBy: { position: "asc" }, include: { lessons: { orderBy: { position: "asc" } } } },
+      ebookFiles: true,
+    },
+  });
   if (!product) notFound();
   const canPublish = user.producer!.status === "APPROVED";
 
@@ -46,6 +53,16 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <h1 className="mb-6 text-2xl font-bold">Editar produto</h1>
         <ProductForm action={updateProduct.bind(null, product.id)} product={product} />
       </div>
+      {product.type === "COURSE" && (
+        <div className="rounded-xl border bg-white p-6">
+          <CourseEditor productId={product.id} modules={product.modules} />
+        </div>
+      )}
+      {product.type === "EBOOK" && (
+        <div className="rounded-xl border bg-white p-6">
+          <EbookEditor productId={product.id} files={product.ebookFiles} />
+        </div>
+      )}
     </div>
   );
 }
