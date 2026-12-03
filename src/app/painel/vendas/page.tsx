@@ -1,4 +1,5 @@
 import { markDelivered, markShipped } from "@/app/actions/sales";
+import { producerRefund } from "@/app/actions/finance";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { brl } from "@/lib/format";
@@ -69,10 +70,17 @@ export default async function Page() {
                   {o.shipment?.trackingCode && <span className="block text-xs text-gray-500">{o.shipment.trackingCode}</span>}
                 </td>
                 <td className="px-4 py-2 text-right font-medium">{brl(o.producerCents)}</td>
-                <td className="px-4 py-2">
+                <td className="space-y-1 px-4 py-2 text-right">
                   {o.status === "PAID" && o.shipment?.status === "POSTED" && (
                     <form action={markDelivered.bind(null, o.id)}>
                       <button className="text-emerald-700">Entregue</button>
+                    </form>
+                  )}
+                  {o.status === "PAID" && (
+                    <form action={producerRefund.bind(null, o.id)}>
+                      <button className={o.refundRequestedAt ? "font-semibold text-red-600" : "text-gray-500"}>
+                        {o.refundRequestedAt ? "Reembolso solicitado · aprovar" : "Reembolsar"}
+                      </button>
                     </form>
                   )}
                 </td>

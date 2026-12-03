@@ -1,8 +1,28 @@
 import "server-only";
 import { db } from "./db";
+import { appUrl, esc, sendEmail } from "./email";
 
 // Marca o pedido como pago e libera o acesso. Idempotente: só age se ainda estiver PENDING.
 export async function markOrderPaid(orderId: string) {
+  const changed = await applyPaid(orderId);
+  if (changed) await notifyPaid(orderId).catch((e) => console.error("Falha no e-mail de compra", e));
+  return changed;
+}
+
+async function notifyPaid(orderId: string) {
+  const o = await db.order.findUniqueOrThrow({ where: { id: orderId }, include: { buyer: true, product: true } });
+  const next =
+    o.product.type === "PHYSICAL"
+      ? "Seu pedido será enviado em breve e você receberá o código de rastreio."
+      : `Seu acesso está liberado em <a href="${appUrl("/minha-conta")}">Minhas compras</a>.`;
+  await sendEmail(
+    o.buyer.email,
+    `Compra aprovada: ${o.product.title}`,
+    `<p>Olá, ${esc(o.buyer.name)}!</p><p>Seu pagamento de <b>${esc(o.product.title)}</b> foi aprovado.</p><p>${next}</p>`,
+  );
+}
+
+async function applyPaid(orderId: string) {
   return db.$transaction(async (tx) => {
     const updated = await tx.order.updateMany({
       where: { id: orderId, status: "PENDING" },

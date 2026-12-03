@@ -70,6 +70,8 @@ model User {
   enrollments  Enrollment[]
   affiliations Affiliation[]
   progress     LessonProgress[]
+  resetTokens  PasswordResetToken[]
+  withdrawals  Withdrawal[]
 }
 
 model ProducerProfile {
@@ -199,6 +201,8 @@ model Order {
   producerCents      Int           @default(0)
   publicToken        String        @unique @default(cuid()) // acesso à página do pedido sem login
   asaasPaymentId     String?       @unique
+  asaasInstallmentId String?
+  refundRequestedAt  DateTime?
   invoiceUrl         String?
   bankSlipUrl        String?
   asaasCustomerId    String?
@@ -244,4 +248,28 @@ model WebhookEvent {
   event      String
   payload    Json
   receivedAt DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+// Saques via Pix da subconta Asaas do produtor/afiliado
+model Withdrawal {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  valueCents      Int
+  pixKey          String
+  pixKeyType      String
+  asaasTransferId String?  @unique
+  status          String   // status retornado pelo Asaas (PENDING, DONE, FAILED...)
+  error           String?
+  createdAt       DateTime @default(now())
 }

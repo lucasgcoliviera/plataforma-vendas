@@ -12,6 +12,7 @@ import { AsaasError, asaasConfigured, createCustomer, createPayment, type SplitR
 import { isValidCnpj, isValidCpf, onlyDigits } from "@/lib/format";
 import { keep } from "@/lib/form-values";
 import { markOrderCanceled, markOrderPaid } from "@/lib/orders";
+import { sendPasswordLink } from "@/lib/password-reset";
 import { computeSplit, splitPercentages } from "@/lib/pricing";
 import { quoteShipping } from "@/lib/shipping";
 import type { FormState } from "./auth";
@@ -72,6 +73,7 @@ async function resolveBuyer(name: string, email: string, cpfCnpj: string, phone:
     data: { name, email, cpfCnpj, phone, passwordHash: await bcrypt.hash(randomBytes(24).toString("hex"), 12) },
   });
   await createSession({ userId: user.id, role: user.role });
+  await sendPasswordLink(user.id, "welcome"); // para voltar depois em outro aparelho
   return user;
 }
 
@@ -202,6 +204,7 @@ export async function checkout(slug: string, ref: string | undefined, _: FormSta
       data: {
         asaasCustomerId: customer.id,
         asaasPaymentId: payment.id,
+        asaasInstallmentId: payment.installment ?? null,
         invoiceUrl: payment.invoiceUrl,
         bankSlipUrl: payment.bankSlipUrl,
       },

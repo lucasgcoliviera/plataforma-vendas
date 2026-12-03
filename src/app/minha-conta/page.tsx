@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buyerRefund } from "@/app/actions/finance";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { brl } from "@/lib/format";
@@ -69,6 +70,14 @@ export default async function Page() {
                 {o.status === "PENDING" && (
                   <Link href={`/pedido/${o.publicToken}`} className="text-emerald-700">Pagar</Link>
                 )}
+                {o.status === "PAID" &&
+                  (o.refundRequestedAt ? (
+                    <span className="text-gray-500">Reembolso solicitado</span>
+                  ) : (
+                    <form action={buyerRefund.bind(null, o.id)}>
+                      <button className="text-gray-500 hover:text-red-600">Pedir reembolso</button>
+                    </form>
+                  ))}
               </div>
             </div>
           ))}

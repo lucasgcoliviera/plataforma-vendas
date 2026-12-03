@@ -108,3 +108,22 @@ export function getPixQrCode(paymentId: string) {
 export function refundPayment(paymentId: string) {
   return asaas<AsaasPayment>(`/payments/${paymentId}/refund`, { method: "POST", body: "{}" });
 }
+
+export function refundInstallment(installmentId: string) {
+  return asaas<unknown>(`/installments/${installmentId}/refund`, { method: "POST", body: "{}" });
+}
+
+// Chamadas feitas com a apiKey da subconta do produtor/afiliado
+export function getBalance(apiKey: string) {
+  return asaas<{ balance: number }>("/finance/balance", {}, apiKey);
+}
+
+export type PixKeyType = "CPF" | "CNPJ" | "EMAIL" | "PHONE" | "EVP";
+
+export function createPixTransfer(apiKey: string, input: { value: number; pixAddressKey: string; pixAddressKeyType: PixKeyType }) {
+  return asaas<{ id: string; status: string }>(
+    "/transfers",
+    { method: "POST", body: JSON.stringify({ ...input, operationType: "PIX" }) },
+    apiKey,
+  );
+}
