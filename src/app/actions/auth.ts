@@ -7,8 +7,12 @@ import { db } from "@/lib/db";
 import { createSession, deleteSession } from "@/lib/session";
 import { isValidCnpj, isValidCpf, onlyDigits, slugify } from "@/lib/format";
 import { provisionProducerAccount } from "@/lib/producers";
+import { keep } from "@/lib/form-values";
 
-export type FormState = { error?: string; fieldErrors?: Record<string, string[] | undefined> } | undefined;
+export type FormState =
+  | { error?: string; fieldErrors?: Record<string, string[] | undefined>; values?: Record<string, string> }
+  | undefined;
+
 
 const baseSchema = z.object({
   name: z.string().trim().min(3, "Informe seu nome completo"),
@@ -22,10 +26,10 @@ function homeFor(role: string) {
 
 export async function registerBuyer(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = baseSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
+  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors, values: keep(formData) };
   const { name, email, password } = parsed.data;
 
-  if (await db.user.findUnique({ where: { email } })) return { error: "Este e-mail já está cadastrado" };
+  if (await db.user.findUnique({ where: { email } })) return { error: "Este e-mail já está cadastrado", values: keep(formData) };
 
   const user = await db.user.create({
     data: { name, email, passwordHash: await bcrypt.hash(password, 12) },
@@ -57,10 +61,10 @@ const producerSchema = baseSchema.extend({
 
 export async function registerProducer(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = producerSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
+  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors, values: keep(formData) };
   const d = parsed.data;
 
-  if (await db.user.findUnique({ where: { email: d.email } })) return { error: "Este e-mail já está cadastrado" };
+  if (await db.user.findUnique({ where: { email: d.email } })) return { error: "Este e-mail já está cadastrado", values: keep(formData) };
 
   let slug = slugify(d.displayName) || "produtor";
   if (await db.producerProfile.findUnique({ where: { slug } })) slug = `${slug}-${Date.now().toString(36)}`;
@@ -104,11 +108,11 @@ const loginSchema = z.object({
 
 export async function login(_: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
-  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
+  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors, values: keep(formData) };
 
   const user = await db.user.findUnique({ where: { email: parsed.data.email } });
   if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash)))
-    return { error: "E-mail ou senha incorretos" };
+    return { error: "E-mail ou senha incorretos", values: keep(formData) };
 
   await createSession({ userId: user.id, role: user.role });
   redirect(homeFor(user.role));

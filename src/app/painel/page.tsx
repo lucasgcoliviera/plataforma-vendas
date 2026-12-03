@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 
 const statusLabel = {
   PENDING: { text: "Conta de recebimento pendente", cls: "bg-amber-50 text-amber-800" },
@@ -9,6 +11,7 @@ const statusLabel = {
 export default async function Page() {
   const user = await requireUser(["PRODUCER", "ADMIN"]);
   const p = user.producer;
+  const productCount = p ? await db.product.count({ where: { producerId: p.id, status: { not: "ARCHIVED" } } }) : 0;
 
   return (
     <div className="space-y-6">
@@ -28,7 +31,7 @@ export default async function Page() {
         {[
           ["Vendas hoje", "R$ 0,00"],
           ["Vendas no mês", "R$ 0,00"],
-          ["Produtos", "0"],
+          ["Produtos", String(productCount)],
         ].map(([label, value]) => (
           <div key={label} className="rounded-xl border bg-white p-4">
             <p className="text-sm text-gray-500">{label}</p>
@@ -36,7 +39,9 @@ export default async function Page() {
           </div>
         ))}
       </div>
-      <p className="text-gray-500">Cadastro de produtos chega na próxima etapa.</p>
+      <Link href="/painel/produtos" className="inline-block rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white">
+        Gerenciar produtos
+      </Link>
     </div>
   );
 }
